@@ -1,0 +1,270 @@
+/* =====================================================================
+   NFP Peak Day Prediction  |  Global Stylesheet
+   Palette: blush, rose quartz, sage, warm ivory
+   Fonts: DM Serif Display (display) + DM Sans (body)
+   ===================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap');
+
+/* ---- Tokens --------------------------------------------------------- */
+:root {
+  --blush:       #f5ddd6;
+  --rose:        #d4919a;
+  --rose-deep:   #b5616c;
+  --rose-light:  #f9e8e5;
+  --sage:        #a8c5a0;
+  --sage-light:  #ddeedd;
+  --ivory:       #faf7f4;
+  --stone:       #7a6e6e;
+  --ink:         #3d3535;
+  --white:       #ffffff;
+
+  --radius-sm:   8px;
+  --radius-md:   16px;
+  --radius-lg:   28px;
+
+  --shadow-soft: 0 4px 24px rgba(180, 120, 120, 0.10);
+  --shadow-card: 0 2px 16px rgba(180, 120, 120, 0.08);
+
+  --font-display: 'DM Serif Display', Georgia, serif;
+  --font-body:    'DM Sans', system-ui, sans-serif;
+}
+
+/* ---- Reset ---------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--ivory);
+  color: var(--ink);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Hero ----------------------------------------------------------- */
+.hero {
+  background: linear-gradient(135deg, var(--blush) 0%, var(--rose-light) 55%, var(--sage-light) 100%);
+  padding: 64px 48px 52px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 80% 20%, rgba(212, 145, 154, 0.18) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3rem);
+  color: var(--rose-deep);
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+
+.hero-subtitle {
+  font-size: 1.05rem;
+  font-weight: 300;
+  color: var(--stone);
+  max-width: 620px;
+  margin-bottom: 28px;
+}
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--white);
+  color: var(--rose-deep);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+  box-shadow: var(--shadow-card);
+}
+
+/* ---- Stat cards ----------------------------------------------------- */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  padding: 32px 48px;
+}
+
+.stat-card {
+  background: var(--white);
+  border-radius: var(--radius-md);
+  padding: 24px 20px;
+  text-align: center;
+  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--blush);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-soft);
+}
+
+.stat-number {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  color: var(--rose-deep);
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.stat-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--stone);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+/* ---- Section headings ----------------------------------------------- */
+.section-heading {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  color: var(--rose-deep);
+  margin-bottom: 6px;
+}
+
+.section-sub {
+  font-size: 0.9rem;
+  color: var(--stone);
+  margin-bottom: 24px;
+}
+
+/* ---- Content sections ----------------------------------------------- */
+.content-section {
+  padding: 40px 48px;
+}
+
+/* ---- Results table -------------------------------------------------- */
+.results-table-wrap {
+  background: var(--white);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--blush);
+  overflow: hidden;
+}
+
+/* ---- Metric pill ---------------------------------------------------- */
+.metric-pill {
+  display: inline-block;
+  background: linear-gradient(135deg, var(--rose), var(--rose-deep));
+  color: var(--white);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.metric-pill-sage {
+  background: linear-gradient(135deg, var(--sage), #7aaa70);
+  color: var(--white);
+}
+
+/* ---- Plot cards ----------------------------------------------------- */
+.plot-card {
+  background: var(--white);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  border: 1.5px solid var(--blush);
+  padding: 24px;
+  transition: box-shadow 0.2s ease;
+}
+
+.plot-card:hover {
+  box-shadow: var(--shadow-soft);
+}
+
+.plot-caption {
+  font-size: 0.82rem;
+  color: var(--stone);
+  margin-top: 10px;
+  font-style: italic;
+}
+
+/* ---- Controls ------------------------------------------------------- */
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+
+/* ---- Dash component overrides --------------------------------------- */
+.dash-dropdown .Select-control {
+  border-color: var(--blush) !important;
+  border-radius: var(--radius-sm) !important;
+  font-family: var(--font-body) !important;
+}
+
+.dash-dropdown .Select-control:hover {
+  border-color: var(--rose) !important;
+}
+
+/* Slider track */
+.rc-slider-track { background-color: var(--rose) !important; }
+.rc-slider-handle {
+  border-color: var(--rose-deep) !important;
+  background-color: var(--white) !important;
+}
+
+/* ---- Footer --------------------------------------------------------- */
+.footer {
+  background: linear-gradient(135deg, var(--blush), var(--sage-light));
+  padding: 32px 48px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  margin-top: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footer-text {
+  font-size: 0.82rem;
+  color: var(--stone);
+}
+
+.footer-link {
+  color: var(--rose-deep);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.footer-link:hover { text-decoration: underline; }
+
+/* ---- Utility -------------------------------------------------------- */
+.mt-sm  { margin-top: 12px; }
+.mt-md  { margin-top: 24px; }
+.mt-lg  { margin-top: 40px; }
+.mb-sm  { margin-bottom: 12px; }
+
+.divider {
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--blush), transparent);
+  margin: 8px 0;
+}
+
+/* ---- Responsive ----------------------------------------------------- */
+@media (max-width: 680px) {
+  .hero, .content-section, .stats-row, .footer {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .hero-title { font-size: 1.8rem; }
+}
