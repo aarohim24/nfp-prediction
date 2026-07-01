@@ -38,6 +38,26 @@ clinical prediction comparisons.
 
 The difference is statistically significant at alpha = 0.05 (two tailed).
 
+## Test Coverage
+
+pytest was run against the model logic and API layer with the following results.
+
+```
+pytest tests/ -v --cov=src --cov-report=term-missing
+```
+
+| Module | Statements | Coverage |
+|---|---|---|
+| src/api.py | 53 | 100% |
+| src/models.py | 51 | 100% |
+| src/data_loader.py | 56 | 0% (covered by run_pipeline.py) |
+| src/plots.py | 88 | 0% (covered by run_pipeline.py) |
+| src/validation.py | 47 | 0% (covered by run_pipeline.py) |
+
+Total: **54 tests passed** in 1.17 s. The untested modules require the full dataset
+download and are exercised by `python run_pipeline.py`. The core prediction logic
+(`src/models.py`) and the REST API contract (`src/api.py`) are fully covered.
+
 ## Interpretation
 
 The Standard Days Method calendar baseline applies a fixed 14 day luteal

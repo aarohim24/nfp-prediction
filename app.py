@@ -14,14 +14,14 @@ For production (Render.com):
 """
 
 import os
-import base64
-import textwrap
+import json
+import requests as http_requests
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
-from dash import Dash, html, dcc, Input, Output, callback
+from dash import Dash, html, dcc, Input, Output, State, callback
 import dash_bootstrap_components as dbc
 
 # Expose Flask server for Gunicorn / Render
@@ -326,7 +326,76 @@ app.layout = html.Div(style={"fontFamily": FONT_BODY}, children=[
 
     html.Div(className="divider"),
 
-    # Interactive plot section
+    # ---- Live API prediction demo ------------------------------------
+    html.Div(className="content-section", id="try-it", children=[
+        section_heading(
+            "Try It Live",
+            "Enter your current cycle length and past luteal phase lengths to get a personalised prediction from the API.",
+        ),
+        html.Div(
+            style={"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(260px, 1fr))", "gap": "20px", "marginBottom": "20px"},
+            children=[
+                html.Div([
+                    html.Label(
+                        "Current cycle length (days, 21 to 35)",
+                        style={"fontSize": "0.82rem", "color": C["stone"], "fontWeight": "500", "display": "block", "marginBottom": "8px"},
+                    ),
+                    dcc.Slider(
+                        id="demo-cycle-length",
+                        min=21, max=35, step=1, value=28,
+                        marks={v: str(v) for v in range(21, 36, 2)},
+                        tooltip={"placement": "bottom", "always_visible": True},
+                    ),
+                ]),
+                html.Div([
+                    html.Label(
+                        "Past luteal lengths, comma separated (e.g. 12, 13, 12)",
+                        style={"fontSize": "0.82rem", "color": C["stone"], "fontWeight": "500", "display": "block", "marginBottom": "8px"},
+                    ),
+                    dcc.Input(
+                        id="demo-luteal-history",
+                        type="text",
+                        placeholder="12, 13, 12.5",
+                        debounce=False,
+                        style={
+                            "width": "100%",
+                            "padding": "10px 14px",
+                            "border": f"1.5px solid {C['blush']}",
+                            "borderRadius": "8px",
+                            "fontFamily": FONT_BODY,
+                            "fontSize": "0.9rem",
+                            "color": C["ink"],
+                            "background": C["white"],
+                            "outline": "none",
+                        },
+                    ),
+                ]),
+            ],
+        ),
+        html.Button(
+            "Get Prediction",
+            id="demo-predict-btn",
+            n_clicks=0,
+            style={
+                "background": f"linear-gradient(135deg, {C['rose']}, {C['rose_deep']})",
+                "color": C["white"],
+                "border": "none",
+                "borderRadius": "999px",
+                "padding": "12px 32px",
+                "fontSize": "0.9rem",
+                "fontFamily": FONT_BODY,
+                "fontWeight": "500",
+                "cursor": "pointer",
+                "letterSpacing": "0.3px",
+                "marginBottom": "24px",
+            },
+        ),
+        html.Div(id="demo-prediction-output"),
+    ]),
+
+    html.Div(className="divider"),
+
+    # ---- Static validation plots (methodology section, unchanged) ----
     html.Div(className="content-section", children=[
         section_heading(
             "Explore the Predictions",
@@ -450,6 +519,108 @@ app.layout = html.Div(style={"fontFamily": FONT_BODY}, children=[
 )
 def update_scatter(model: str) -> go.Figure:
     return plotly_scatter(model)
+
+
+@callback(
+    Output("demo-prediction-output", "children"),
+    Input("demo-predict-btn", "n_clicks"),
+    State("demo-cycle-length", "value"),
+    State("demo-luteal-history", "value"),
+    prevent_initial_call=True,
+)
+def live_predict(n_clicks: int, cycle_length: int, luteal_str: str):
+    """
+    Call the FastAPI /predict endpoint and render the result.
+
+    The API URL is read from the NFP_API_URL environment variable so it
+    can be overridden in production without changing source code.
+    """
+    if not luteal_str or not luteal_str.strip():
+        return html.P(
+            "Please enter at least one past luteal length.",
+            style={"color": C["rose_deep"], "fontSize": "0.9rem"},
+        )
+
+    try:
+        past_luteal = [
+            float(x.strip())
+            for x in luteal_str.split(",")
+            if x.strip()
+        ]
+    except ValueError:
+        return html.P(
+            "Could not parse luteal lengths. Please enter numbers separated by commas.",
+            style={"color": C["rose_deep"], "fontSize": "0.9rem"},
+        )
+
+    api_url = os.environ.get("NFP_API_URL", "http://localhost:8000")
+    payload  = {
+        "current_cycle_length": int(cycle_length),
+        "past_luteal_lengths":  past_luteal,
+    }
+
+    try:
+        resp = http_requests.post(
+            f"{api_url}/predict",
+            json=payload,
+            timeout=6,
+        )
+    except http_requests.exceptions.ConnectionError:
+        return html.P(
+            f"API is not reachable at {api_url}. "
+            "Start it with: uvicorn src.api:app --port 8000",
+            style={"color": C["stone"], "fontSize": "0.88rem", "fontStyle": "italic"},
+        )
+    except http_requests.exceptions.Timeout:
+        return html.P(
+            "API request timed out. Please try again.",
+            style={"color": C["stone"], "fontSize": "0.88rem"},
+        )
+
+    if resp.status_code == 422:
+        detail = resp.json().get("detail", [])
+        msgs   = "; ".join(d.get("msg", "") for d in detail) if isinstance(detail, list) else str(detail)
+        return html.P(
+            f"Validation error: {msgs}",
+            style={"color": C["rose_deep"], "fontSize": "0.88rem"},
+        )
+
+    if resp.status_code != 200:
+        return html.P(
+            f"API returned status {resp.status_code}.",
+            style={"color": C["rose_deep"], "fontSize": "0.88rem"},
+        )
+
+    data = resp.json()
+    ci   = data["confidence_interval_95"]
+
+    return html.Div(
+        className="plot-card",
+        style={"borderColor": C["rose"], "background": C["rose_light"]},
+        children=[
+            html.Div(
+                style={"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(160px, 1fr))", "gap": "16px"},
+                children=[
+                    html.Div([
+                        html.Div("Predicted Peak Day", style={"fontSize": "0.75rem", "color": C["stone"], "textTransform": "uppercase", "letterSpacing": "0.5px", "marginBottom": "4px"}),
+                        html.Div(f"Day {data['bayesian_estimate']:.1f}", style={"fontFamily": FONT_DISPLAY, "fontSize": "1.8rem", "color": C["rose_deep"], "lineHeight": "1"}),
+                        html.Div(f"95% CI  {ci['lower']:.1f} to {ci['upper']:.1f}", style={"fontSize": "0.78rem", "color": C["stone"], "marginTop": "4px"}),
+                    ]),
+                    html.Div([
+                        html.Div("Baseline Estimate", style={"fontSize": "0.75rem", "color": C["stone"], "textTransform": "uppercase", "letterSpacing": "0.5px", "marginBottom": "4px"}),
+                        html.Div(f"Day {data['baseline_estimate']:.1f}", style={"fontFamily": FONT_DISPLAY, "fontSize": "1.8rem", "color": C["stone"], "lineHeight": "1"}),
+                        html.Div("Standard Days Method", style={"fontSize": "0.78rem", "color": C["stone"], "marginTop": "4px"}),
+                    ]),
+                    html.Div([
+                        html.Div("Luteal Posterior", style={"fontSize": "0.75rem", "color": C["stone"], "textTransform": "uppercase", "letterSpacing": "0.5px", "marginBottom": "4px"}),
+                        html.Div(f"{data['posterior_luteal_mean']:.1f} days", style={"fontFamily": FONT_DISPLAY, "fontSize": "1.8rem", "color": "#4a8a42", "lineHeight": "1"}),
+                        html.Div(f"SD {data['posterior_luteal_sigma']:.2f}d  |  {data['cycles_of_history']} cycles used", style={"fontSize": "0.78rem", "color": C["stone"], "marginTop": "4px"}),
+                    ]),
+                ],
+            ),
+            html.P(data["note"], className="plot-caption mt-sm"),
+        ],
+    )
 
 
 # ---- Entry point ------------------------------------------------------

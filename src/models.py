@@ -26,7 +26,7 @@ Implements two peak day (ovulation) prediction models:
 
      Implementation details:
        Prior: LP ~ Normal(mu_0=14.0, sigma_0=2.0)  [population hyperparameter]
-       Likelihood: LP_i ~ Normal(mu_subj, sigma_known=1.5) [within-subject model]
+       Likelihood: LP_i ~ Normal(mu_subj, sigma_known=1.5) [within subject model]
        Posterior (conjugate normal normal):
          mu_n  = (mu_0 / sigma_0^2 + n * x_bar / sigma^2) / (1/sigma_0^2 + n/sigma^2)
          sigma_n^2 = 1 / (1/sigma_0^2 + n/sigma^2)
@@ -37,7 +37,7 @@ Implements two peak day (ovulation) prediction models:
 Reference
 ---------
 Fehring, R. J. (2012). Menstrual Cycle Data. Randomized Comparison of Two
-Internet-Supported Methods of Natural Family Planning. Dataset 7.
+Internet Supported Methods of Natural Family Planning. Dataset 7.
 https://epublications.marquette.edu/data_nfp/7
 """
 
@@ -116,44 +116,126 @@ class BayesianLutealModel:
         self.sigma_within = sigma_within
         self.name         = "Bayesian Luteal Model"
 
-    def _posterior_luteal_mean(
+    def _posterior_params(
         self, prior_luteal_lengths: np.ndarray
-    ) -> float:
+    ) -> tuple[float, float]:
         """
-        Compute the posterior mean luteal phase given observed prior cycle
-        luteal lengths for a single subject.
+        Compute the conjugate normal posterior parameters for the luteal
+        phase length given observed prior cycle data.
 
-        Uses the conjugate normal normal update:
-          mu_n = (mu_0 / sigma_0^2 + n * x_bar / sigma_w^2)
-                 / (1 / sigma_0^2 + n / sigma_w^2)
+        Normal normal conjugate update:
+          precision_prior = 1 / sigma_0^2
+          precision_data  = n / sigma_within^2
+          mu_n   = (precision_prior * mu_0 + precision_data * x_bar)
+                   / (precision_prior + precision_data)
+          sigma_n = sqrt(1 / (precision_prior + precision_data))
+
+        When n == 0 the posterior equals the prior exactly.
 
         Parameters
         ----------
         prior_luteal_lengths : np.ndarray
-            Array of observed luteal phase lengths from previous cycles.
+            Observed luteal lengths from previous cycles of the same subject.
+
+        Returns
+        -------
+        tuple[float, float]
+            (posterior_mean, posterior_std) in days.
+        """
+        n = len(prior_luteal_lengths)
+        precision_prior = 1.0 / (self.sigma_0 ** 2)
+        precision_data  = n / (self.sigma_within ** 2) if n > 0 else 0.0
+        precision_total = precision_prior + precision_data
+
+        if n == 0:
+            mu_post = self.mu_0
+        else:
+            x_bar  = float(np.mean(prior_luteal_lengths))
+            mu_post = (
+                precision_prior * self.mu_0 + precision_data * x_bar
+            ) / precision_total
+
+        sigma_post = 1.0 / np.sqrt(precision_total)
+        return float(mu_post), float(sigma_post)
+
+    def _posterior_luteal_mean(
+        self, prior_luteal_lengths: np.ndarray
+    ) -> float:
+        """
+        Return the posterior mean luteal phase length.
+
+        Thin wrapper around _posterior_params that preserves the existing
+        call signature used by predict_series.
+
+        Parameters
+        ----------
+        prior_luteal_lengths : np.ndarray
+            Observed luteal lengths from previous cycles.
 
         Returns
         -------
         float
-            Posterior mean of the luteal phase length.
+            Posterior mean of the luteal phase length in days.
         """
-        n = len(prior_luteal_lengths)
+        mu, _ = self._posterior_params(prior_luteal_lengths)
+        return mu
 
-        if n == 0:
-            # No prior data: return population prior mean
-            return self.mu_0
+    def predict_one(
+        self,
+        current_cycle_length: float,
+        past_luteal_lengths: list[float],
+    ) -> dict[str, float]:
+        """
+        Predict the peak day for a single cycle given a subject's history.
 
-        x_bar = np.mean(prior_luteal_lengths)
+        This method is the primary entry point for the REST API. It returns
+        the point estimate, a 95% credible interval for the peak day, and the
+        Standard Days baseline for comparison.
 
-        precision_prior  = 1.0 / (self.sigma_0 ** 2)
-        precision_data   = n   / (self.sigma_within ** 2)
-        precision_total  = precision_prior + precision_data
+        The 95% credible interval reflects uncertainty in the luteal phase
+        posterior. With no history the interval is widest (uses the population
+        prior sigma_0 = 2 days). As more cycles accumulate the interval
+        narrows toward the subject's true within person variability.
 
-        mu_posterior = (
-            precision_prior * self.mu_0 + precision_data * x_bar
-        ) / precision_total
+        Parameters
+        ----------
+        current_cycle_length : float
+            The observed or expected length of the current cycle in days.
+        past_luteal_lengths : list[float]
+            Luteal phase lengths from all previous cycles of this subject.
+            May be empty; the model will then fall back to the population prior.
 
-        return float(mu_posterior)
+        Returns
+        -------
+        dict with keys:
+            bayesian_estimate  : float  predicted peak day (Bayesian model)
+            baseline_estimate  : float  predicted peak day (Standard Days)
+            ci_lower_95        : float  lower bound of 95% credible interval
+            ci_upper_95        : float  upper bound of 95% credible interval
+            posterior_lp_mean  : float  posterior luteal phase mean used
+            posterior_lp_sigma : float  posterior luteal phase std used
+            n_history          : int    number of prior cycles used
+        """
+        arr = np.asarray(past_luteal_lengths, dtype=float)
+        mu_post, sigma_post = self._posterior_params(arr)
+
+        bayesian_est = current_cycle_length - mu_post
+        baseline_est = current_cycle_length - POPULATION_LUTEAL_MEAN
+
+        # 95% credible interval: predicted_peak = cycle_length - LP
+        # LP ~ N(mu_post, sigma_post^2)  =>  peak ~ N(bayesian_est, sigma_post^2)
+        z95 = 1.959964  # scipy.stats.norm.ppf(0.975)
+        ci_half = z95 * sigma_post
+
+        return {
+            "bayesian_estimate":  round(bayesian_est, 3),
+            "baseline_estimate":  round(baseline_est, 3),
+            "ci_lower_95":        round(bayesian_est - ci_half, 3),
+            "ci_upper_95":        round(bayesian_est + ci_half, 3),
+            "posterior_lp_mean":  round(mu_post, 4),
+            "posterior_lp_sigma": round(sigma_post, 4),
+            "n_history":          len(past_luteal_lengths),
+        }
 
     def predict_series(self, df: pd.DataFrame) -> pd.Series:
         """

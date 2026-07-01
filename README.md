@@ -104,10 +104,18 @@ nfp_prediction/
     models.py                Standard Days Baseline + Bayesian Luteal Model
     validation.py            Train/test evaluation, Wilcoxon signed rank test
     plots.py                 Three publication quality figures
+    api.py                   FastAPI REST backend
+  tests/
+    test_models.py           Unit tests for model logic (54 tests, 100% src/models coverage)
+    test_api.py              API integration tests (valid, invalid, edge cases)
+  app.py                     Dash web dashboard with live API prediction demo
   run_pipeline.py            Orchestrator: run the full pipeline
+  Dockerfile                 Container image for the FastAPI service
+  Procfile                   Render.com web service start command (Dash)
+  render.yaml                Render one click deploy configuration
   requirements.txt           Python dependencies
   README.md                  This file
-  RESULTS.md                 Validation numbers from the latest run
+  RESULTS.md                 Validation numbers and test coverage from the latest run
   plots/                     Saved PNG figures
 ```
 
@@ -142,7 +150,86 @@ python run_pipeline.py
 The first run downloads the CSV (~290 KB) automatically. Subsequent runs use the cached
 file. Plots are saved to `plots/` and results to `RESULTS.md`.
 
-## References
+## API
+
+The FastAPI backend exposes two routes and auto-generated OpenAPI documentation.
+
+### Start the API locally
+
+```bash
+uvicorn src.api:app --reload --port 8000
+# OpenAPI docs at http://localhost:8000/docs
+```
+
+### POST /predict
+
+Accepts a subject cycle history and returns a personalised peak day estimate.
+
+**Request body**
+
+```json
+{
+  "current_cycle_length": 28,
+  "past_luteal_lengths": [12.0, 13.0, 12.5]
+}
+```
+
+**Validation rules**
+
+| Field | Constraint | Error |
+|---|---|---|
+| current_cycle_length | integer in [21, 35] | 422 |
+| past_luteal_lengths | list, minimum 1 item, each value in [5.0, 25.0] | 422 |
+
+**Response** (200 OK)
+
+```json
+{
+  "predicted_peak_day": 15.3,
+  "confidence_interval_95": {"lower": 12.9, "upper": 17.6},
+  "bayesian_estimate": 15.3,
+  "baseline_estimate": 14.0,
+  "posterior_luteal_mean": 12.7,
+  "posterior_luteal_sigma": 1.2,
+  "cycles_of_history": 3,
+  "note": "Prediction based on 3 prior cycles. Posterior is partially personalised."
+}
+```
+
+The 95% credible interval reflects uncertainty in the posterior luteal phase estimate.
+It narrows as more cycles of history are provided.
+
+### GET /model-info
+
+Returns the locked validation metrics from the held-out test set as JSON.
+No request body required.
+
+```bash
+curl http://localhost:8000/model-info
+```
+
+### GET /health
+
+Health check endpoint. Returns `{"status": "ok"}` when the service is running.
+
+### Docker
+
+```bash
+docker build -t cycle-insight-api .
+docker run -p 8000:8000 cycle-insight-api
+```
+
+The `NFP_API_URL` environment variable tells the Dash frontend where the API is running.
+Default is `http://localhost:8000`.
+
+## Running Tests
+
+```bash
+python3 -m pytest tests/ -v --cov=src --cov-report=term-missing
+```
+
+54 tests across two files. `src/models.py` and `src/api.py` both achieve 100% coverage.
+
 
 Fehring, R. J. (2012). Menstrual Cycle Data. *Randomized Comparison of Two
 Internet Supported Methods of Natural Family Planning*. Dataset 7.
